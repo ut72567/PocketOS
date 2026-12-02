@@ -102,12 +102,12 @@ gradle bundleRelease
 
 ## GitHub Repository Configuration
 
-To enable direct browser pre-filling for Bug Reports and Feature Requests from the in-app About screen, set your verified repository URL in:
+Bug Reports and Feature Requests from the in-app About screen are configured for the official repository in:
 
 [`app/src/main/java/com/pocketos/app/core/config/AppConfig.kt`](app/src/main/java/com/pocketos/app/core/config/AppConfig.kt)
 
 ```kotlin
-const val GITHUB_REPOSITORY_URL: String = "https://github.com/<owner>/<repo>"
+const val GITHUB_REPOSITORY_URL: String = "https://github.com/ut72567/PocketOS"
 ```
 
 ---

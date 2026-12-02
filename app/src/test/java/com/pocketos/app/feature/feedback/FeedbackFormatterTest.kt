@@ -1,7 +1,5 @@
 package com.pocketos.app.feature.feedback
 
-import com.pocketos.app.core.config.AppConfig
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -22,7 +20,6 @@ class FeedbackFormatterTest {
             deviceInfo = "Pixel 8"
         )
         assertNull(FeedbackFormatter.buildBugReportGitHubUrl(bug, repositoryUrl = ""))
-        assertFalse(AppConfig.isGitHubConfigured)
     }
 
     @Test

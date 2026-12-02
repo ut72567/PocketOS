@@ -1,6 +1,7 @@
 package com.pocketos.app.core.config
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppConfigTest {
@@ -26,5 +27,7 @@ class AppConfigTest {
             AppConfig.BUY_ME_A_COFFEE_IMAGE_URL
         )
         assertEquals("https://www.buymeacoffee.com/shivanshrt", AppConfig.BUY_ME_A_COFFEE_URL)
+        assertEquals("https://github.com/ut72567/PocketOS", AppConfig.GITHUB_REPOSITORY_URL)
+        assertTrue(AppConfig.isGitHubConfigured)
     }
 }

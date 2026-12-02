@@ -39,11 +39,9 @@ object AppConfig {
     const val COPYRIGHT_NOTICE = "Copyright (c) 2026 Shivansh Ranjan Tripathi"
 
     /**
-     * Set this to the verified GitHub repository URL once published,
-     * e.g. "https://github.com/owner/PocketOS".
-     * Left blank intentionally until verified so no placeholder URL is invented.
+     * Verified official GitHub repository URL for PocketOS.
      */
-    const val GITHUB_REPOSITORY_URL: String = ""
+    const val GITHUB_REPOSITORY_URL: String = "https://github.com/ut72567/PocketOS"
 
     const val BUG_REPORT_TEMPLATE = "bug_report.yml"
     const val FEATURE_REQUEST_TEMPLATE = "feature_request.yml"
