@@ -1,17 +1,22 @@
-name: Build Release APK
+name: Release PocketOS
 
 on:
   push:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag label for artifact naming (e.g. v1.0.0)'
+        required: false
+        default: 'v1.0.0'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   release-build:
-    name: Assemble Release APK
+    name: Build & Publish PocketOS Release
     runs-on: ubuntu-latest
 
     steps:
@@ -34,12 +39,109 @@ jobs:
         with:
           gradle-version: '8.14.3'
 
+      - name: Run Unit Tests
+        run: gradle testDebugUnitTest --console=plain --stacktrace
+
+      - name: Run Android Lint
+        run: gradle lintDebug --console=plain --stacktrace
+
       - name: Build Release APK
         run: gradle assembleRelease --console=plain --stacktrace
 
-      - name: Upload Release APK Artifact
+      - name: Build Debug APK
+        run: gradle assembleDebug --console=plain --stacktrace
+
+      - name: Prepare Release Artifacts
+        id: prep
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${{ github.event.inputs.tag }}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+          mkdir -p release-assets
+          cp app/build/outputs/apk/debug/app-debug.apk "release-assets/PocketOS-${TAG}-debug.apk"
+
+          UNSIGNED_APK=$(ls app/build/outputs/apk/release/*-unsigned.apk 2>/dev/null | head -n 1 || true)
+          SIGNED_BUILT_APK=$(ls app/build/outputs/apk/release/app-release.apk 2>/dev/null | head -n 1 || true)
+
+          if [[ -n "${ANDROID_KEYSTORE_BASE64}" && -n "${ANDROID_KEYSTORE_PASSWORD}" && -n "${ANDROID_KEY_ALIAS}" ]]; then
+            echo "Signing release APK using configured repository keystore secret..."
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > /tmp/release-keystore.jks
+            SRC_APK="${UNSIGNED_APK:-$SIGNED_BUILT_APK}"
+            "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools/35.0.0/apksigner" sign \
+              --ks /tmp/release-keystore.jks \
+              --ks-pass "pass:${ANDROID_KEYSTORE_PASSWORD}" \
+              --ks-key-alias "${ANDROID_KEY_ALIAS}" \
+              --key-pass "pass:${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}" \
+              --out "release-assets/PocketOS-${TAG}-release.apk" \
+              "${SRC_APK}"
+            rm -f /tmp/release-keystore.jks
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            if [[ -n "${UNSIGNED_APK}" ]]; then
+              cp "${UNSIGNED_APK}" "release-assets/PocketOS-${TAG}-release-unsigned.apk"
+            elif [[ -n "${SIGNED_BUILT_APK}" ]]; then
+              cp "${SIGNED_BUILT_APK}" "release-assets/PocketOS-${TAG}-release-unsigned.apk"
+            fi
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          (cd release-assets && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh release-assets
+
+      - name: Upload Release Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: PocketOS-release-apk
-          path: app/build/outputs/apk/release/*.apk
+          name: PocketOS-release-${{ steps.prep.outputs.tag }}
+          path: release-assets/*
           if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.prep.outputs.tag }}"
+          SIGNED="${{ steps.prep.outputs.signed }}"
+
+          cat <<EOF | sed 's/^          //' > /tmp/release-notes.md
+          # PocketOS ${TAG}
+
+          **Your digital life. One place.**
+          Free, open-source (MIT), privacy-first offline productivity workspace for Android 8.0+ (API 26+).
+
+          ## Features
+          - **Home Dashboard**: Personalised greeting, date, quick access cards, upcoming reminders, and recently modified items
+          - **Notes**: Auto-saving notes with pinning, folders, tags, and search
+          - **Tasks**: Priorities, due dates, categories, and status filtering
+          - **Saved Items**: Links, text snippets, and references with external browser intent support
+          - **Reminders**: Local \`AlarmManager\` notifications with repeat schedules and boot rescheduling
+          - **Global Search**: Unified search across notes, tasks, saved items, and reminders
+          - **Backup & Restore**: \`.pocketbackup\` export/import via SAF with optional AES-256-GCM password encryption and SHA-256 integrity verification
+          - **About & Feedback**: Developer links (\`Shivansh Ranjan Tripathi\`), \`XNEON Technologies\`, voluntary Buy Me a Coffee support, and GitHub issue forms
+
+          ## Downloads
+          EOF
+
+          if [[ "${SIGNED}" == "true" ]]; then
+            echo "- \`PocketOS-${TAG}-release.apk\`: Signed release APK (installable on Android 8.0+)." >> /tmp/release-notes.md
+          else
+            echo "- \`PocketOS-${TAG}-debug.apk\`: **Directly installable** APK (debug-signed) for Android 8.0+ devices." >> /tmp/release-notes.md
+            echo "- \`PocketOS-${TAG}-release-unsigned.apk\`: R8-minified release build (unsigned; requires signing with your keystore before installation)." >> /tmp/release-notes.md
+          fi
+          echo "- \`SHA256SUMS.txt\`: SHA-256 checksums for verification." >> /tmp/release-notes.md
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-assets/* --clobber
+          else
+            gh release create "${TAG}" release-assets/* \
+              --title "PocketOS ${TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi
