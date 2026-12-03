@@ -181,14 +181,15 @@ object PocketMotion {
             animationSpec = tween(120, easing = EmphasizedAccelerate)
         )
 
-    fun contentFadeTransform(): ContentTransform =
-        (fadeIn(tween(ELEMENT_DURATION_MS, easing = EmphasizedDecelerate)) +
+    fun contentFadeTransform(): ContentTransform = ContentTransform(
+        targetContentEnter = fadeIn(tween(ELEMENT_DURATION_MS, easing = EmphasizedDecelerate)) +
             scaleIn(
                 initialScale = 0.985f,
                 animationSpec = tween(ELEMENT_DURATION_MS, easing = EmphasizedDecelerate)
-            )) togetherWith
-            fadeOut(tween(QUICK_DURATION_MS, easing = FastOutSlowInEasing)) using
-            SizeTransform(clip = false)
+            ),
+        initialContentExit = fadeOut(tween(QUICK_DURATION_MS, easing = FastOutSlowInEasing)),
+        sizeTransform = SizeTransform(clip = false)
+    )
 
     fun statusTextTransform(): ContentTransform =
         fadeIn(tween(QUICK_DURATION_MS, easing = EmphasizedDecelerate)) togetherWith
