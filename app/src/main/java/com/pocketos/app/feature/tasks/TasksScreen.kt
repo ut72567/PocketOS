@@ -1,5 +1,10 @@
 package com.pocketos.app.feature.tasks
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -51,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,13 +65,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketos.app.core.common.DateTimeUtils
 import com.pocketos.app.core.designsystem.ConfirmationDialog
 import com.pocketos.app.core.designsystem.EmptyStateView
+import com.pocketos.app.core.designsystem.PocketMotion
 import com.pocketos.app.core.designsystem.PocketSearchField
 import com.pocketos.app.domain.model.Task
 import com.pocketos.app.domain.model.TaskPriority
 import java.time.Instant
 import java.time.ZoneId
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun TasksScreen(
     viewModel: TasksViewModel = hiltViewModel()
@@ -122,42 +129,50 @@ fun TasksScreen(
                 }
             }
 
-            if (state.tasks.isEmpty() && !state.isLoading) {
-                EmptyStateView(
-                    icon = Icons.Outlined.CheckBox,
-                    title = "No tasks here",
-                    description = when (state.filter) {
-                        TaskFilter.PENDING -> "You have no pending tasks. Add one to stay organised."
-                        TaskFilter.COMPLETED -> "Completed tasks will appear here."
-                        TaskFilter.ALL -> "Create your first task with priorities, categories, and due dates."
-                    },
-                    actionLabel = "Create Task",
-                    onActionClick = {
-                        editingTask = null
-                        showEditor = true
-                    }
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp,
-                        bottom = 88.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(state.tasks, key = { it.id }) { task ->
-                        TaskCard(
-                            task = task,
-                            onToggleComplete = { viewModel.toggleTaskCompletion(task.id) },
-                            onEditClick = {
-                                editingTask = task
-                                showEditor = true
-                            },
-                            onDeleteClick = { taskToDelete = task }
-                        )
+            AnimatedContent(
+                targetState = state.tasks.isEmpty() && !state.isLoading,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = { PocketMotion.contentFadeTransform() },
+                label = "tasks_empty_vs_list"
+            ) { isEmpty ->
+                if (isEmpty) {
+                    EmptyStateView(
+                        icon = Icons.Outlined.CheckBox,
+                        title = "No tasks here",
+                        description = when (state.filter) {
+                            TaskFilter.PENDING -> "You have no pending tasks. Add one to stay organised."
+                            TaskFilter.COMPLETED -> "Completed tasks will appear here."
+                            TaskFilter.ALL -> "Create your first task with priorities, categories, and due dates."
+                        },
+                        actionLabel = "Create Task",
+                        onActionClick = {
+                            editingTask = null
+                            showEditor = true
+                        }
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 88.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(state.tasks, key = { it.id }) { task ->
+                            TaskCard(
+                                task = task,
+                                onToggleComplete = { viewModel.toggleTaskCompletion(task.id) },
+                                onEditClick = {
+                                    editingTask = task
+                                    showEditor = true
+                                },
+                                onDeleteClick = { taskToDelete = task },
+                                modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
+                            )
+                        }
                     }
                 }
             }
@@ -195,22 +210,48 @@ private fun TaskCard(
     task: Task,
     onToggleComplete: () -> Unit,
     onEditClick: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val priorityContainerColor = when (task.priority) {
+    val targetPriorityContainer = when (task.priority) {
         TaskPriority.URGENT -> MaterialTheme.colorScheme.errorContainer
         TaskPriority.HIGH -> MaterialTheme.colorScheme.tertiaryContainer
         TaskPriority.MEDIUM -> MaterialTheme.colorScheme.secondaryContainer
         TaskPriority.LOW -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
-    val priorityContentColor = when (task.priority) {
+    val targetPriorityContent = when (task.priority) {
         TaskPriority.URGENT -> MaterialTheme.colorScheme.onErrorContainer
         TaskPriority.HIGH -> MaterialTheme.colorScheme.onTertiaryContainer
         TaskPriority.MEDIUM -> MaterialTheme.colorScheme.onSecondaryContainer
         TaskPriority.LOW -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val priorityContainerColor by animateColorAsState(
+        targetValue = targetPriorityContainer,
+        animationSpec = PocketMotion.colorTween(),
+        label = "task_priority_container"
+    )
+    val priorityContentColor by animateColorAsState(
+        targetValue = targetPriorityContent,
+        animationSpec = PocketMotion.colorTween(),
+        label = "task_priority_content"
+    )
+    val cardAlpha by animateFloatAsState(
+        targetValue = if (task.isCompleted) 0.72f else 1f,
+        animationSpec = PocketMotion.floatTween(),
+        label = "task_completed_alpha"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (task.isCompleted) {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        },
+        animationSpec = PocketMotion.colorTween(),
+        label = "task_title_color"
+    )
 
     Card(
+        modifier = modifier.graphicsLayer { alpha = cardAlpha },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -219,6 +260,7 @@ private fun TaskCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(PocketMotion.contentSizeSpec())
                 .padding(horizontal = 10.dp, vertical = 12.dp),
             verticalAlignment = Alignment.Top
         ) {
@@ -236,11 +278,7 @@ private fun TaskCard(
                     text = task.title,
                     style = MaterialTheme.typography.titleMedium,
                     textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None,
-                    color = if (task.isCompleted) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
+                    color = titleColor
                 )
                 if (task.description.isNotBlank()) {
                     Text(

@@ -1,5 +1,9 @@
 package com.pocketos.app.feature.notes
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -51,6 +55,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketos.app.core.common.DateTimeUtils
 import com.pocketos.app.core.designsystem.ConfirmationDialog
+import com.pocketos.app.core.designsystem.PocketMotion
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -76,20 +81,36 @@ fun NoteEditorScreen(
     }
 
     val currentFolderName = folders.firstOrNull { it.id == state.folderId }?.name ?: "No folder"
+    val statusLabel = when {
+        state.isSaving -> "Saving..."
+        state.lastSavedAt != null -> "Saved"
+        else -> "Note"
+    }
+    val pinTint by animateColorAsState(
+        targetValue = if (state.isPinned) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = PocketMotion.colorTween(),
+        label = "editor_pin_tint"
+    )
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(
-                        text = when {
-                            state.isSaving -> "Saving..."
-                            state.lastSavedAt != null -> "Saved"
-                            else -> "Note"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    AnimatedContent(
+                        targetState = statusLabel,
+                        transitionSpec = { PocketMotion.statusTextTransform() },
+                        label = "editor_save_status"
+                    ) { label ->
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 },
                 navigationIcon = {
                     IconButton(
@@ -109,11 +130,7 @@ fun NoteEditorScreen(
                         Icon(
                             imageVector = if (state.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
                             contentDescription = if (state.isPinned) "Unpin" else "Pin",
-                            tint = if (state.isPinned) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            tint = pinTint
                         )
                     }
                     IconButton(onClick = { showDeleteConfirm = true }) {
@@ -198,8 +215,13 @@ fun NoteEditorScreen(
                 )
             }
 
-            if (allTags.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = allTags.isNotEmpty(),
+                enter = PocketMotion.sectionExpand,
+                exit = PocketMotion.sectionShrink
+            ) {
                 FlowRow(
+                    modifier = Modifier.animateContentSize(PocketMotion.contentSizeSpec()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {

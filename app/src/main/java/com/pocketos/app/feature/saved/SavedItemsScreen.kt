@@ -1,5 +1,8 @@
 package com.pocketos.app.feature.saved
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -48,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.pocketos.app.core.designsystem.PocketMotion
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,7 +68,7 @@ import com.pocketos.app.domain.model.SavedItem
 import com.pocketos.app.domain.model.SavedItemType
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SavedItemsScreen(
     viewModel: SavedItemsViewModel = hiltViewModel()
@@ -133,53 +137,61 @@ fun SavedItemsScreen(
                 }
             }
 
-            if (state.items.isEmpty() && !state.isLoading) {
-                EmptyStateView(
-                    icon = Icons.Outlined.BookmarkBorder,
-                    title = "No saved items",
-                    description = "Save important URLs, text snippets, and quick references in one local library.",
-                    actionLabel = "Save Item",
-                    onActionClick = {
-                        editingItem = null
-                        showEditor = true
-                    }
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp,
-                        bottom = 88.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(state.items, key = { it.id }) { item ->
-                        SavedItemCard(
-                            item = item,
-                            onOpenLink = { url ->
-                                when (val result = ExternalIntentHelper.openUrl(context, url)) {
-                                    is ExternalOpenResult.Opened -> Unit
-                                    is ExternalOpenResult.Failed -> {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(result.message)
+            AnimatedContent(
+                targetState = state.items.isEmpty() && !state.isLoading,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = { PocketMotion.contentFadeTransform() },
+                label = "saved_empty_vs_list"
+            ) { isEmpty ->
+                if (isEmpty) {
+                    EmptyStateView(
+                        icon = Icons.Outlined.BookmarkBorder,
+                        title = "No saved items",
+                        description = "Save important URLs, text snippets, and quick references in one local library.",
+                        actionLabel = "Save Item",
+                        onActionClick = {
+                            editingItem = null
+                            showEditor = true
+                        }
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 88.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(state.items, key = { it.id }) { item ->
+                            SavedItemCard(
+                                item = item,
+                                onOpenLink = { url ->
+                                    when (val result = ExternalIntentHelper.openUrl(context, url)) {
+                                        is ExternalOpenResult.Opened -> Unit
+                                        is ExternalOpenResult.Failed -> {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(result.message)
+                                            }
                                         }
                                     }
-                                }
-                            },
-                            onCopy = { text ->
-                                ExternalIntentHelper.copyToClipboard(context, item.title, text)
-                                scope.launch {
-                                    snackbarHostState.showSnackbar("Copied to clipboard")
-                                }
-                            },
-                            onEdit = {
-                                editingItem = item
-                                showEditor = true
-                            },
-                            onDelete = { itemToDelete = item }
-                        )
+                                },
+                                onCopy = { text ->
+                                    ExternalIntentHelper.copyToClipboard(context, item.title, text)
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Copied to clipboard")
+                                    }
+                                },
+                                onEdit = {
+                                    editingItem = item
+                                    showEditor = true
+                                },
+                                onDelete = { itemToDelete = item },
+                                modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
+                            )
+                        }
                     }
                 }
             }
@@ -218,9 +230,11 @@ private fun SavedItemCard(
     onOpenLink: (String) -> Unit,
     onCopy: (String) -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Card(
+        modifier = modifier,
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -229,6 +243,7 @@ private fun SavedItemCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(PocketMotion.contentSizeSpec())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {

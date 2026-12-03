@@ -1,5 +1,6 @@
 package com.pocketos.app.ui.navigation
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.pocketos.app.core.designsystem.PocketMotion
 import com.pocketos.app.feature.about.AboutScreen
 import com.pocketos.app.feature.dashboard.DashboardScreen
 import com.pocketos.app.feature.feedback.BugReportScreen
@@ -64,7 +66,11 @@ fun PocketNavHost(
     Scaffold(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
-            if (showBottomBar) {
+            AnimatedVisibility(
+                visible = showBottomBar,
+                enter = PocketMotion.bottomBarEnter,
+                exit = PocketMotion.bottomBarExit
+            ) {
                 NavigationBar {
                     TopLevelDestination.entries.forEach { destination ->
                         val selected = currentDestination?.hierarchy?.any {
@@ -89,7 +95,35 @@ fun PocketNavHost(
         Box(modifier = Modifier.padding(bottom = innerPadding.calculateBottomPadding())) {
             NavHost(
                 navController = navController,
-                startDestination = PocketRoutes.DASHBOARD
+                startDestination = PocketRoutes.DASHBOARD,
+                enterTransition = {
+                    PocketMotion.navEnterTransition(
+                        initialRoute = initialState.destination.route,
+                        targetRoute = targetState.destination.route,
+                        topLevelRoutes = topLevelRoutes
+                    )
+                },
+                exitTransition = {
+                    PocketMotion.navExitTransition(
+                        initialRoute = initialState.destination.route,
+                        targetRoute = targetState.destination.route,
+                        topLevelRoutes = topLevelRoutes
+                    )
+                },
+                popEnterTransition = {
+                    PocketMotion.navPopEnterTransition(
+                        initialRoute = initialState.destination.route,
+                        targetRoute = targetState.destination.route,
+                        topLevelRoutes = topLevelRoutes
+                    )
+                },
+                popExitTransition = {
+                    PocketMotion.navPopExitTransition(
+                        initialRoute = initialState.destination.route,
+                        targetRoute = targetState.destination.route,
+                        topLevelRoutes = topLevelRoutes
+                    )
+                }
             ) {
                 composable(PocketRoutes.DASHBOARD) {
                     DashboardScreen(

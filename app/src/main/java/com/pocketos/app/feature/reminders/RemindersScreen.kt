@@ -4,6 +4,10 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -61,6 +65,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextDecoration
@@ -73,6 +78,7 @@ import com.pocketos.app.core.common.DateTimeUtils
 import com.pocketos.app.core.common.ExternalIntentHelper
 import com.pocketos.app.core.designsystem.ConfirmationDialog
 import com.pocketos.app.core.designsystem.EmptyStateView
+import com.pocketos.app.core.designsystem.PocketMotion
 import com.pocketos.app.core.designsystem.SectionHeader
 import com.pocketos.app.domain.model.Reminder
 import com.pocketos.app.domain.model.RepeatInterval
@@ -80,7 +86,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun RemindersScreen(
     viewModel: RemindersViewModel = hiltViewModel()
@@ -198,7 +204,8 @@ fun RemindersScreen(
                                 editingReminder = reminder
                                 showEditor = true
                             },
-                            onDelete = { reminderToDelete = reminder }
+                            onDelete = { reminderToDelete = reminder },
+                            modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
                         )
                     }
                 }
@@ -214,7 +221,8 @@ fun RemindersScreen(
                                 editingReminder = reminder
                                 showEditor = true
                             },
-                            onDelete = { reminderToDelete = reminder }
+                            onDelete = { reminderToDelete = reminder },
+                            modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
                         )
                     }
                 }
@@ -308,9 +316,30 @@ private fun ReminderCard(
     onToggleEnabled: () -> Unit,
     onMarkCompleted: () -> Unit,
     onEdit: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val cardAlpha by animateFloatAsState(
+        targetValue = when {
+            reminder.isCompleted -> 0.72f
+            !reminder.isEnabled -> 0.78f
+            else -> 1f
+        },
+        animationSpec = PocketMotion.floatTween(),
+        label = "reminder_alpha"
+    )
+    val subtitleColor by animateColorAsState(
+        targetValue = if (!reminder.isCompleted && DateTimeUtils.isOverdue(reminder.triggerAtMillis)) {
+            MaterialTheme.colorScheme.error
+        } else {
+            MaterialTheme.colorScheme.primary
+        },
+        animationSpec = PocketMotion.colorTween(),
+        label = "reminder_time_color"
+    )
+
     Card(
+        modifier = modifier.graphicsLayer { alpha = cardAlpha },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -319,6 +348,7 @@ private fun ReminderCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(PocketMotion.contentSizeSpec())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -339,11 +369,7 @@ private fun ReminderCard(
                     Text(
                         text = "${DateTimeUtils.formatDateTime(reminder.triggerAtMillis)} • ${reminder.repeatInterval.label}",
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (!reminder.isCompleted && DateTimeUtils.isOverdue(reminder.triggerAtMillis)) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primary
-                        }
+                        color = subtitleColor
                     )
                 }
                 if (!reminder.isCompleted) {

@@ -1,5 +1,8 @@
 package com.pocketos.app.core.designsystem
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -25,8 +29,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,6 +74,17 @@ fun EmptyStateView(
     actionLabel: String? = null,
     onActionClick: (() -> Unit)? = null
 ) {
+    val entranceProgress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        entranceProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = PocketMotion.ELEMENT_DURATION_MS,
+                easing = PocketMotion.EmphasizedDecelerate
+            )
+        )
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -74,6 +92,12 @@ fun EmptyStateView(
         contentAlignment = Alignment.Center
     ) {
         Column(
+            modifier = Modifier.graphicsLayer {
+                alpha = entranceProgress.value
+                val scale = 0.95f + (0.05f * entranceProgress.value)
+                scaleX = scale
+                scaleY = scale
+            },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -134,7 +158,11 @@ fun PocketSearchField(
             )
         },
         trailingIcon = {
-            if (query.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = query.isNotEmpty(),
+                enter = PocketMotion.iconButtonEnter,
+                exit = PocketMotion.iconButtonExit
+            ) {
                 IconButton(onClick = { onQueryChange("") }) {
                     Icon(
                         imageVector = Icons.Outlined.Close,

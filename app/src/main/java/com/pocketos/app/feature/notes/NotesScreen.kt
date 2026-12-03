@@ -1,5 +1,11 @@
 package com.pocketos.app.feature.notes
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -47,19 +53,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketos.app.core.common.DateTimeUtils
 import com.pocketos.app.core.designsystem.ConfirmationDialog
+import com.pocketos.app.core.designsystem.PocketMotion
 import com.pocketos.app.core.designsystem.EmptyStateView
 import com.pocketos.app.core.designsystem.PocketSearchField
 import com.pocketos.app.core.designsystem.SectionHeader
 import com.pocketos.app.domain.model.Folder
 import com.pocketos.app.domain.model.Note
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun NotesScreen(
     onOpenNote: (String) -> Unit,
@@ -145,7 +153,11 @@ fun NotesScreen(
             }
 
             // Tag filter row (if any tags exist)
-            if (state.tags.isNotEmpty()) {
+            AnimatedVisibility(
+                visible = state.tags.isNotEmpty(),
+                enter = PocketMotion.sectionExpand,
+                exit = PocketMotion.sectionShrink
+            ) {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -160,56 +172,65 @@ fun NotesScreen(
                 }
             }
 
-            if (state.notes.isEmpty() && !state.isLoading) {
-                EmptyStateView(
-                    icon = Icons.Outlined.Description,
-                    title = if (state.query.isBlank() && state.selectedFolderId == null && state.selectedTagId == null) {
-                        "No notes yet"
-                    } else {
-                        "No matching notes"
-                    },
-                    description = if (state.query.isBlank() && state.selectedFolderId == null && state.selectedTagId == null) {
-                        "Capture thoughts, checklists, and long-form notes offline on your device."
-                    } else {
-                        "Try adjusting your search query or folder and tag filters."
-                    },
-                    actionLabel = if (state.query.isBlank()) "Create Note" else null,
-                    onActionClick = if (state.query.isBlank()) onCreateNote else null
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        end = 16.dp,
-                        top = 8.dp,
-                        bottom = 88.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    if (pinnedNotes.isNotEmpty()) {
-                        item { SectionHeader(title = "Pinned") }
-                        items(pinnedNotes, key = { it.id }) { note ->
-                            NoteListCard(
-                                note = note,
-                                onClick = { onOpenNote(note.id) },
-                                onTogglePin = { viewModel.togglePin(note.id) },
-                                onDeleteClick = { noteToDelete = note }
-                            )
-                        }
-                    }
-
-                    if (regularNotes.isNotEmpty()) {
+            AnimatedContent(
+                targetState = state.notes.isEmpty() && !state.isLoading,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = { PocketMotion.contentFadeTransform() },
+                label = "notes_empty_vs_list"
+            ) { isEmpty ->
+                if (isEmpty) {
+                    EmptyStateView(
+                        icon = Icons.Outlined.Description,
+                        title = if (state.query.isBlank() && state.selectedFolderId == null && state.selectedTagId == null) {
+                            "No notes yet"
+                        } else {
+                            "No matching notes"
+                        },
+                        description = if (state.query.isBlank() && state.selectedFolderId == null && state.selectedTagId == null) {
+                            "Capture thoughts, checklists, and long-form notes offline on your device."
+                        } else {
+                            "Try adjusting your search query or folder and tag filters."
+                        },
+                        actionLabel = if (state.query.isBlank()) "Create Note" else null,
+                        onActionClick = if (state.query.isBlank()) onCreateNote else null
+                    )
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 8.dp,
+                            bottom = 88.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         if (pinnedNotes.isNotEmpty()) {
-                            item { SectionHeader(title = "Notes") }
+                            item { SectionHeader(title = "Pinned") }
+                            items(pinnedNotes, key = { it.id }) { note ->
+                                NoteListCard(
+                                    note = note,
+                                    onClick = { onOpenNote(note.id) },
+                                    onTogglePin = { viewModel.togglePin(note.id) },
+                                    onDeleteClick = { noteToDelete = note },
+                                    modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
+                                )
+                            }
                         }
-                        items(regularNotes, key = { it.id }) { note ->
-                            NoteListCard(
-                                note = note,
-                                onClick = { onOpenNote(note.id) },
-                                onTogglePin = { viewModel.togglePin(note.id) },
-                                onDeleteClick = { noteToDelete = note }
-                            )
+
+                        if (regularNotes.isNotEmpty()) {
+                            if (pinnedNotes.isNotEmpty()) {
+                                item { SectionHeader(title = "Notes") }
+                            }
+                            items(regularNotes, key = { it.id }) { note ->
+                                NoteListCard(
+                                    note = note,
+                                    onClick = { onOpenNote(note.id) },
+                                    onTogglePin = { viewModel.togglePin(note.id) },
+                                    onDeleteClick = { noteToDelete = note },
+                                    modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
+                                )
+                            }
                         }
                     }
                 }
@@ -340,10 +361,27 @@ private fun NoteListCard(
     note: Note,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
-    onDeleteClick: () -> Unit
+    onDeleteClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = PocketMotion.animatePressScale(interactionSource)
+    val pinTint by animateColorAsState(
+        targetValue = if (note.isPinned) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = PocketMotion.colorTween(),
+        label = "note_pin_tint"
+    )
     Card(
         onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = modifier.graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -352,6 +390,7 @@ private fun NoteListCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(PocketMotion.contentSizeSpec())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
@@ -373,11 +412,7 @@ private fun NoteListCard(
                     Icon(
                         imageVector = if (note.isPinned) Icons.Rounded.PushPin else Icons.Outlined.PushPin,
                         contentDescription = if (note.isPinned) "Unpin note" else "Pin note",
-                        tint = if (note.isPinned) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        tint = pinTint,
                         modifier = Modifier.size(18.dp)
                     )
                 }

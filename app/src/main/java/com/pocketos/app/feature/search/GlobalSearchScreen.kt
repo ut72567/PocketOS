@@ -1,6 +1,10 @@
 package com.pocketos.app.feature.search
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,8 +37,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,10 +48,17 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketos.app.core.common.DateTimeUtils
 import com.pocketos.app.core.designsystem.EmptyStateView
+import com.pocketos.app.core.designsystem.PocketMotion
 import com.pocketos.app.core.designsystem.PocketSearchField
 import com.pocketos.app.core.designsystem.SectionHeader
 
-@OptIn(ExperimentalMaterial3Api::class)
+private enum class SearchDisplayState {
+    PROMPT,
+    NO_RESULTS,
+    RESULTS
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun GlobalSearchScreen(
     onNavigateBack: () -> Unit,
@@ -97,69 +110,92 @@ fun GlobalSearchScreen(
                 }
             }
 
-            if (state.query.isBlank()) {
-                EmptyStateView(
-                    icon = Icons.Outlined.Search,
-                    title = "Search across PocketOS",
-                    description = "Find notes, tasks, saved URLs, snippets, and reminders instantly offline."
-                )
-            } else if (state.results.totalCount == 0) {
-                EmptyStateView(
-                    icon = Icons.Outlined.Search,
-                    title = "No results found",
-                    description = "Nothing matched \"${state.query.trim()}\"."
-                )
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (state.results.notes.isNotEmpty()) {
-                        item { SectionHeader(title = "Notes (${state.results.notes.size})") }
-                        items(state.results.notes, key = { "n_${it.id}" }) { note ->
-                            SearchResultRow(
-                                icon = Icons.Outlined.Description,
-                                title = note.title.ifBlank { "Untitled Note" },
-                                subtitle = note.content.ifBlank { note.folderName ?: "Note" },
-                                onClick = { onOpenNote(note.id) }
-                            )
-                        }
+            val displayState = when {
+                state.query.isBlank() -> SearchDisplayState.PROMPT
+                state.results.totalCount == 0 -> SearchDisplayState.NO_RESULTS
+                else -> SearchDisplayState.RESULTS
+            }
+
+            AnimatedContent(
+                targetState = displayState,
+                modifier = Modifier.fillMaxSize(),
+                transitionSpec = { PocketMotion.contentFadeTransform() },
+                label = "global_search_content"
+            ) { targetState ->
+                when (targetState) {
+                    SearchDisplayState.PROMPT -> {
+                        EmptyStateView(
+                            icon = Icons.Outlined.Search,
+                            title = "Search across PocketOS",
+                            description = "Find notes, tasks, saved URLs, snippets, and reminders instantly offline."
+                        )
                     }
 
-                    if (state.results.tasks.isNotEmpty()) {
-                        item { SectionHeader(title = "Tasks (${state.results.tasks.size})") }
-                        items(state.results.tasks, key = { "t_${it.id}" }) { task ->
-                            SearchResultRow(
-                                icon = Icons.Outlined.CheckBox,
-                                title = task.title,
-                                subtitle = "${if (task.isCompleted) "Completed" else "Pending"} • ${task.priority.label}",
-                                onClick = onNavigateToTasks
-                            )
-                        }
+                    SearchDisplayState.NO_RESULTS -> {
+                        EmptyStateView(
+                            icon = Icons.Outlined.Search,
+                            title = "No results found",
+                            description = "Nothing matched \"${state.query.trim()}\"."
+                        )
                     }
 
-                    if (state.results.savedItems.isNotEmpty()) {
-                        item { SectionHeader(title = "Saved Items (${state.results.savedItems.size})") }
-                        items(state.results.savedItems, key = { "s_${it.id}" }) { item ->
-                            SearchResultRow(
-                                icon = Icons.Outlined.BookmarkBorder,
-                                title = item.title,
-                                subtitle = item.url?.takeIf { it.isNotBlank() } ?: item.content,
-                                onClick = onNavigateToSaved
-                            )
-                        }
-                    }
+                    SearchDisplayState.RESULTS -> {
+                        LazyColumn(
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (state.results.notes.isNotEmpty()) {
+                                item { SectionHeader(title = "Notes (${state.results.notes.size})") }
+                                items(state.results.notes, key = { "n_${it.id}" }) { note ->
+                                    SearchResultRow(
+                                        icon = Icons.Outlined.Description,
+                                        title = note.title.ifBlank { "Untitled Note" },
+                                        subtitle = note.content.ifBlank { note.folderName ?: "Note" },
+                                        onClick = { onOpenNote(note.id) },
+                                        modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
+                                    )
+                                }
+                            }
 
-                    if (state.results.reminders.isNotEmpty()) {
-                        item { SectionHeader(title = "Reminders (${state.results.reminders.size})") }
-                        items(state.results.reminders, key = { "r_${it.id}" }) { reminder ->
-                            SearchResultRow(
-                                icon = Icons.Outlined.Alarm,
-                                title = reminder.title,
-                                subtitle = DateTimeUtils.formatDateTime(reminder.triggerAtMillis),
-                                onClick = onNavigateToReminders
-                            )
+                            if (state.results.tasks.isNotEmpty()) {
+                                item { SectionHeader(title = "Tasks (${state.results.tasks.size})") }
+                                items(state.results.tasks, key = { "t_${it.id}" }) { task ->
+                                    SearchResultRow(
+                                        icon = Icons.Outlined.CheckBox,
+                                        title = task.title,
+                                        subtitle = "${if (task.isCompleted) "Completed" else "Pending"} • ${task.priority.label}",
+                                        onClick = onNavigateToTasks,
+                                        modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
+                                    )
+                                }
+                            }
+
+                            if (state.results.savedItems.isNotEmpty()) {
+                                item { SectionHeader(title = "Saved Items (${state.results.savedItems.size})") }
+                                items(state.results.savedItems, key = { "s_${it.id}" }) { item ->
+                                    SearchResultRow(
+                                        icon = Icons.Outlined.BookmarkBorder,
+                                        title = item.title,
+                                        subtitle = item.url?.takeIf { it.isNotBlank() } ?: item.content,
+                                        onClick = onNavigateToSaved,
+                                        modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
+                                    )
+                                }
+                            }
+
+                            if (state.results.reminders.isNotEmpty()) {
+                                item { SectionHeader(title = "Reminders (${state.results.reminders.size})") }
+                                items(state.results.reminders, key = { "r_${it.id}" }) { reminder ->
+                                    SearchResultRow(
+                                        icon = Icons.Outlined.Alarm,
+                                        title = reminder.title,
+                                        subtitle = DateTimeUtils.formatDateTime(reminder.triggerAtMillis),
+                                        onClick = onNavigateToReminders,
+                                        modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -173,14 +209,25 @@ private fun SearchResultRow(
     icon: ImageVector,
     title: String,
     subtitle: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = PocketMotion.animatePressScale(interactionSource)
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier.padding(14.dp),

@@ -1,6 +1,10 @@
 package com.pocketos.app.feature.dashboard
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,8 +43,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -48,12 +54,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.pocketos.app.core.common.DateTimeUtils
 import com.pocketos.app.core.config.AppConfig
+import com.pocketos.app.core.designsystem.PocketMotion
 import com.pocketos.app.core.designsystem.SectionHeader
 import com.pocketos.app.domain.model.RecentItem
 import com.pocketos.app.domain.model.RecentItemType
 import com.pocketos.app.domain.model.Reminder
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DashboardScreen(
     onNavigateToNotes: () -> Unit,
@@ -275,7 +282,8 @@ fun DashboardScreen(
                 items(state.upcomingReminders, key = { "rem_${it.id}" }) { reminder ->
                     UpcomingReminderRow(
                         reminder = reminder,
-                        onClick = onNavigateToReminders
+                        onClick = onNavigateToReminders,
+                        modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
                     )
                 }
             }
@@ -310,7 +318,8 @@ fun DashboardScreen(
                                 RecentItemType.SAVED -> onNavigateToSaved()
                                 RecentItemType.REMINDER -> onNavigateToReminders()
                             }
-                        }
+                        },
+                        modifier = Modifier.animateItemPlacement(PocketMotion.itemPlacementSpec())
                     )
                 }
             }
@@ -328,8 +337,15 @@ private fun QuickAccessCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = PocketMotion.animatePressScale(interactionSource)
     Card(
-        modifier = modifier.clickable(onClick = onClick),
+        onClick = onClick,
+        interactionSource = interactionSource,
+        modifier = modifier.graphicsLayer {
+            scaleX = pressScale
+            scaleY = pressScale
+        },
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceContainerLow
@@ -339,6 +355,7 @@ private fun QuickAccessCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .animateContentSize(PocketMotion.contentSizeSpec())
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -365,14 +382,25 @@ private fun QuickAccessCard(
 @Composable
 private fun UpcomingReminderRow(
     reminder: Reminder,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = PocketMotion.animatePressScale(interactionSource)
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
@@ -405,8 +433,11 @@ private fun UpcomingReminderRow(
 @Composable
 private fun RecentActivityRow(
     item: RecentItem,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = PocketMotion.animatePressScale(interactionSource)
     val icon = when (item.type) {
         RecentItemType.NOTE -> Icons.Outlined.Description
         RecentItemType.TASK -> Icons.Outlined.CheckBox
@@ -416,9 +447,17 @@ private fun RecentActivityRow(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clickable(
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                onClick = onClick
+            )
     ) {
         Row(
             modifier = Modifier.padding(14.dp),
